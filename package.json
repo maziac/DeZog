@@ -592,7 +592,7 @@
 											"zx81",
 											"none"
 										],
-										"description": "The preset of the simulator. For a \"spectrum\" it will set the default values for a 48K Spectrum. For \"zx81\" it will set the default values for a 56K ZX81. You can choose a preset and afterwards override individual settings. E.g. with 'memoryModel' you could choose the memory for a ZX 128K.",
+										"description": "The preset of the simulator. For a \"spectrum\" it will set the default values for a 48K Spectrum. For \"zx81\" it will set the default values for a 16K ZX81. You can choose a preset and afterwards override individual settings. E.g. with 'memoryModel' you could choose the memory for a ZX 128K.",
 										"default": "none"
 									},
 									"zxKeyboard": {

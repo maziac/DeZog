@@ -27,6 +27,7 @@
 - Memory views are now accessible directly from the "Variable" and "Watch" pane.
 - Data watchpoints can be set directly from the "Watch" pane.
 - Sprites and sprite patterns views visually enhanced.
+- zsim: the "zx81" preset now defaults to the memory model "ZX81-16K" (was "ZX81-56K"). This also applies to "Run with DeZog".
 
 # 3.7.4
 - PR #193: Fixed bug where pressing 'stop' would sometimes take 5 seconds to disconnect. (mame)

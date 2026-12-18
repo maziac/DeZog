@@ -790,7 +790,7 @@ For a ZX Next like system (note: this simulates only the Next's memory paging):
 ~~~
 
 Here is the explanations of all the options:
-- "preset": Either "spectrum", "zx81" or "none" (default). It will set the default values for a 48k Spectrum or a 56k ZX81. You can override these settings. If you e.g. set the 'memoryModel' explicitly.
+- "preset": Either "spectrum", "zx81" or "none" (default). It will set the default values for a 48k Spectrum or a 16k ZX81. You can override these settings. If you e.g. set the 'memoryModel' explicitly.
   For especially "zx81" debugging please see the [ZX81 Debugging] document.
 - "Z80N": true/false. Defaults to false. Enables the Z80N (ZX Next) instruction set. See https://wiki.specnext.dev/Extended_Z80_instruction_set .
 - "zxKeyboard": Either "spectrum", "zx81" or "none" (default). If enabled the simulator shows a keyboard to simulate keypresses.
@@ -925,6 +925,8 @@ You can either click on the buttons to simulate the joysticks or attach a gamepa
 	- "ZX128K": Paged memory as of the ZX Spectrum 128K (16k slots/banks). Banks R0, R1, 0-7.
 	- "ZXNEXT": Paged memory as of the ZX Next (8k slots/banks). Banks R0a, R0b, R1a, R1b, 0-223. R0a/b and R1a/b is R0 or R1 but sliced in 8k chunks.
     - "COLECOVISION": Memory map for the Coleco Vision (8k slots, no banking).
+    - "ZX81-1K", "ZX81-2K", "ZX81-16K", "ZX81-32K", "ZX81-48K", "ZX81-56K": ZX81 with the corresponding RAM. "ZX81-16K" is the default of the "zx81" preset.
+      Note: on a real ZX81 (up to 16K RAM) the area 0xC000-0xFFFF mirrors the RAM at 0x4000-0x7FFF. Many hires (WRX) programs execute their display routine in this mirrored area (e.g. "jp 0x8000+label") and read the operands of the instructions from there. This works only with the memory models that provide the mirror ("ZX81-1K", "ZX81-2K", "ZX81-16K", "ZX81-32K"), but not with "ZX81-48K" and "ZX81-56K".
     - "CUSTOM": For a custom memory layout. See [customMemory](#custommemory).
 - "ulaScreen": "spectrum", "zx81" or "none" (default). If enabled it shows the contents of the ZX Spectrum screen or that of a ZX81.
 ![](images/zsim_ula_screen_spectrum.jpg)
