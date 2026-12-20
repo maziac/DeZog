@@ -29,6 +29,7 @@ import {ZxnDma} from './zxndma';
 import {ZxNextRegisters} from './zxnextregisters';
 import {Zx81UlaScreen} from './zx81ulascreen';
 import {ZxKeyboard} from './zxkeyboard';
+import {ZxInterface2Joysticks} from './zxinterface2joysticks';
 import {CustomJoystick} from './customjoystick';
 import {Zx81UlaScreenHiRes} from './zx81ulascreenhires';
 import {ExecuteInterface} from './executeinterface';
@@ -117,8 +118,11 @@ export class ZSimRemote extends DzrpRemote {
 	// The zxnDMA object. Or undefined if not used.
 	public zxnDMA: ZxnDma;
 
-	// The zx81 or spectrum keyboard.
+	// The zx81 or spectrum keyboard. Or undefined if not used.
 	public zxKeyboard: ZxKeyboard;
+
+	// The ZX Interface 2 joysticks. Or undefined if not used.
+	public zxInterface2Joysticks: ZxInterface2Joysticks;
 
 	// The custom joystick.
 	public customJoystick: CustomJoystick;
@@ -236,9 +240,13 @@ export class ZSimRemote extends DzrpRemote {
 		}
 
 		// Check for keyboard
-		const zxKeyboard = (zsim.zxKeyboard !== 'none') || zsim.zxInterface2Joy;
-		if (zxKeyboard) {
+		if (zsim.zxKeyboard !== 'none') {
 			this.zxKeyboard = new ZxKeyboard(this.ports);
+		}
+
+		// Check for Interface 2 joysticks
+		if (zsim.zxInterface2Joy) {
+			this.zxInterface2Joysticks = new ZxInterface2Joysticks(this.ports);
 		}
 
 		// Check for custom joystick

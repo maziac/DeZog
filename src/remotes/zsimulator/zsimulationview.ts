@@ -258,9 +258,8 @@ export class ZSimulationView extends BaseView {
 			case 'keyChanged':
 				this.keyChanged(message.key, message.value);
 				break;
-			case 'keyBit':
-				this.simulator.zxKeyboard.setKey(message.value.row, message.value.bitByte, message.value.on);
-				//console.log("keyBit: " + message.value.row + ", " + message.value.bitByte + ", " + message.value.on);
+			case 'if2JoyBit':
+				this.simulator.zxInterface2Joysticks?.setButton(message.value.joystick, message.value.bitByte, message.value.on);
 				break;
 			case 'joyButton':
 				this.simulator.customJoystick.setButton(message.value.id, message.value.on);
@@ -519,7 +518,7 @@ export class ZSimulationView extends BaseView {
 		}
 
 		// Send bits to keyboard
-		this.simulator.zxKeyboard.setKey(portHighBit, bit, on);
+		this.simulator.zxKeyboard?.setKey(portHighBit, bit, on);
 	}
 
 
@@ -1159,25 +1158,25 @@ export class ZSimulationView extends BaseView {
 				<table style="color:black;" oncolor="red" offcolor="white">
 					<tr>
 						<td>
-							<ui-bit id="if2.joy1.fire" style="border-radius:1em;" onchange="sendKeyBit(this, 4, 0x01)">F</ui-bit>
+							<ui-bit id="if2.joy1.fire" style="border-radius:1em;" onchange="sendIf2JoyBit(this, 1, 0x01)">F</ui-bit>
 						</td>
 						<td align="center">
-							<ui-bit id="if2.joy1.up" onchange="sendKeyBit(this, 4, 0x02)">U</ui-bit>
+							<ui-bit id="if2.joy1.up" onchange="sendIf2JoyBit(this, 1, 0x02)">U</ui-bit>
 						</td>
 					</tr>
 					<tr>
 						<td>
-							<ui-bit id="if2.joy1.left" onchange="sendKeyBit(this, 4, 0x10)">L</ui-bit>
+							<ui-bit id="if2.joy1.left" onchange="sendIf2JoyBit(this, 1, 0x10)">L</ui-bit>
 						</td>
 						<td style="color:var(--vscode-editor-foreground)">Joy1</td>
 						<td>
-							<ui-bit id="if2.joy1.right" onchange="sendKeyBit(this, 4, 0x08)">R</ui-bit>
+							<ui-bit id="if2.joy1.right" onchange="sendIf2JoyBit(this, 1, 0x08)">R</ui-bit>
 						</td>
 					</tr>
 					<tr>
 						<td></td>
 						<td align="center">
-							<ui-bit id="if2.joy1.down" onchange="sendKeyBit(this, 4, 0x04)">D</ui-bit>
+							<ui-bit id="if2.joy1.down" onchange="sendIf2JoyBit(this, 1, 0x04)">D</ui-bit>
 						</td>
 					</tr>
 				</table>
@@ -1190,25 +1189,25 @@ export class ZSimulationView extends BaseView {
 				<table style="color:black;">
 					<tr>
 						<td>
-							<ui-bit id="if2.joy2.fire" style="border-radius:1em;" onchange="sendKeyBit(this, 3, 0x10)">F</ui-bit>
+							<ui-bit id="if2.joy2.fire" style="border-radius:1em;" onchange="sendIf2JoyBit(this, 2, 0x10)">F</ui-bit>
 						</td>
 						<td align="center">
-							<ui-bit id="if2.joy2.up" onchange="sendKeyBit(this, 3, 0x08)">U</ui-bit>
+							<ui-bit id="if2.joy2.up" onchange="sendIf2JoyBit(this, 2, 0x08)">U</ui-bit>
 						</td>
 					</tr>
 					<tr>
 						<td>
-							<ui-bit id="if2.joy2.left" onchange="sendKeyBit(this, 3, 0x01)">L</ui-bit>
+							<ui-bit id="if2.joy2.left" onchange="sendIf2JoyBit(this, 2, 0x01)">L</ui-bit>
 						</td>
 						<td style="color:var(--vscode-editor-foreground)">Joy2</td>
 						<td>
-							<ui-bit id="if2.joy2.right" onchange="sendKeyBit(this, 3, 0x02)">R</ui-bit>
+							<ui-bit id="if2.joy2.right" onchange="sendIf2JoyBit(this, 2, 0x02)">R</ui-bit>
 						</td>
 					</tr>
 					<tr>
 						<td></td>
 						<td align="center">
-							<ui-bit id="if2.joy2.down" onchange="sendKeyBit(this, 3, 0x04)">D</ui-bit>
+							<ui-bit id="if2.joy2.down" onchange="sendIf2JoyBit(this, 2, 0x04)">D</ui-bit>
 						</td>
 					</tr>
 				</table>

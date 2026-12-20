@@ -481,15 +481,14 @@ globalThis.togglePortBit = function (cell, port, bitByte) {
 	});
 }
 
-// Toggle the cell and the corresponding bit.
-// Used for Interface 2 joystick.
-// Inverts the bit before sending.
-// I.e. Active=LOW
-globalThis.sendKeyBit = function (cell, row, bitByte) {
+// Sends the state of a ZX Interface 2 joystick direction/fire button.
+// joystick: 1 or 2
+// bitByte: the bit of the button (active high)
+globalThis.sendIf2JoyBit = function (cell, joystick, bitByte) {
 	// Send request to vscode
 	vscode.postMessage({
-		command: 'keyBit',
-		value: {row: row, on: cell.bitvalue, bitByte: bitByte}
+		command: 'if2JoyBit',
+		value: {joystick: joystick, on: cell.bitvalue, bitByte: bitByte}
 	});
 }
 
