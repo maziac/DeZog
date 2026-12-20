@@ -28,6 +28,7 @@
 - Data watchpoints can be set directly from the "Watch" pane.
 - Sprites and sprite patterns views visually enhanced.
 - zsim: the "zx81" preset now defaults to the memory model "ZX81-16K" (was "ZX81-56K"). This also applies to "Run with DeZog".
+- zsim: the ZX81/ZX Spectrum keyboard simulates "ghosting" of the keyboard matrix. I.e. if 3 keys at 3 corners of a rectangle in the matrix are pressed, the key at the 4th corner appears pressed, too (e.g. SHIFT + "." + Z also shows SPACE).
 
 # 3.7.4
 - PR #193: Fixed bug where pressing 'stop' would sometimes take 5 seconds to disconnect. (mame)
