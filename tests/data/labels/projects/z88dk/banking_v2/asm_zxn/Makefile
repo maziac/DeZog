@@ -4,10 +4,6 @@ ASM      ?= z88dk-z80asm
 ASMFLAGS ?= -mz80n -b -m -l
 APPMAKE  ?= z88dk-appmake
 
-# Start address and stack of the image (hex)
-ORG = 6000
-SP  = 5FF0
-
 all: main.nex
 
 main.map main_extra.bin: main.asm
@@ -28,6 +24,6 @@ main.nex: main.map main_extra.bin
 
 # Removes the build products (the .lis and .map files are tracked)
 clean:
-	rm -f *.o *.bin main.nex image.map
+	rm -f *.o *.bin *.lis main.nex main.map
 
 .PHONY: all clean
