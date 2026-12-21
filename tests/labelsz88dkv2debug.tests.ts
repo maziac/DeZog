@@ -117,32 +117,61 @@ suite('z88dk map file', () => {
 			warnings = [];
 		});
 
-		test('ZX Next: 8k pages', () => {
-			const convert = converter(new MemoryModelZxNext());
+		test('ZX Next', () => {
+			const heads = [
+				'__menu_code_head = $600000 ; const, public, def, , PAGE_96,',
+				'__PAGE_96_head = $600000 ; const, public, def, , PAGE_96,',
+				'__data_seg_head = $0AE010 ; const, public, def, , BANK_5,',
+				'__far_code_head = $4C000 ; const, public, def, , BANK_4_CODE,'
+			];
+			const convert = converter(new MemoryModelZxNext(), heads);
 			assert.equal(convert('l = $60045F ; addr, local, , menu_controls_c, menu_code, menu.c:1142'), page(96, 0x045F));
-			// Even page spanning 16k: upper 8k is the next page
+			// Continues in the next page
 			assert.equal(convert('l = $602462 ; addr, local, , menu_controls_c, menu_code, menu.c:1144'), page(97, 0x2462));
+			// The block name is used, not the upper bits
 			assert.equal(convert('l = $0AE010 ; addr, local, , util, data_seg, util.asm:13'), page(11, 0xE010));
-			// Odd page in the upper 8k
-			assert.equal(convert('l = $5FD000 ; addr, local, , players_c, players_const, players.c:3'), page(95, 0xD000));
-			// <= 0xFFFF (not banked or page 0): slot configuration, i.e. page 0 in slot 6
+			assert.equal(convert('l = $4C000 ; addr, local, , main, far_code, main.asm:42'), page(8, 0xC000));
+			assert.equal(convert('l = $4E000 ; addr, local, , main, far_code, main.asm:42'), page(9, 0xE000));
+			// Not banked: slot configuration, i.e. page 0 in slot 6 and page 4 in slot 4
 			assert.equal(convert('l = $C010 ; addr, local, , main_c, code_compiler, main.c:3'), page(0, 0xC010));
-			// Not banked: page 4 in slot 4
 			assert.equal(convert('l = $8010 ; addr, local, , main_c, code_compiler, main.c:3'), page(4, 0x8010));
 			assert.deepEqual(warnings, []);
 		});
 
-		test('ZX128K: 16k banks', () => {
-			const convert = converter(new MemoryModelZx128k());
+		test('ZX128K', () => {
+			const convert = converter(new MemoryModelZx128k(), ['__my_bank_head = $03C000 ; const, public, def, , BANK_3,']);
 			assert.equal(convert('l = $03E000 ; addr, local, , m, my_bank, m.c:1'), page(3, 0xE000));
 			assert.equal(convert('l = $03C000 ; addr, local, , m, my_bank, m.c:1'), page(3, 0xC000));
 			assert.equal(convert('l = $8000 ; addr, local, , m, code_compiler, m.c:1'), page(2, 0x8000));
 			assert.deepEqual(warnings, []);
 		});
 
+		test('24 bit address, no bank in the block name: ignored, warned once per block', () => {
+			const lines = [
+				'__extra_head = $4C000 ; const, public, def, , extra,',
+				'__code_extra_head = $4C000 ; const, public, def, , extra,',
+				'__other_head = $5C000 ; const, public, def, , other,',
+				'_far = $4C000 ; addr, public, , main, code_extra, main.asm:36',
+				'_far2 = $4C002 ; addr, public, , main, extra, main.asm:38',
+				'_other = $5C000 ; addr, public, , main, other, main.asm:40'
+			];
+			for (const mm of [new MemoryModelZxNext(), new MemoryModelZx128k()]) {
+				warnings = [];
+				const convert = converter(mm, lines);
+				assert.equal(warnings.length, 2);
+				assert.ok(warnings[0].includes("'_far'"), warnings[0]);
+				assert.ok(warnings[0].includes("section 'extra'"), warnings[0]);
+				assert.ok(warnings[1].includes("section 'other'"), warnings[1]);
+				// Initial bank of the slot, same for both memory models
+				assert.equal(convert(lines[3]), page(0, 0xC000));
+				assert.equal(warnings.length, 2);
+			}
+		});
+
 		test('Bank not available at the address: warned once', () => {
 			// Bank 9 (pages 18/19) does not exist in ZX128K
 			const lines = [
+				'__my_bank_head = $09C000 ; const, public, def, , BANK_9,',
 				'l1 = $09C000 ; addr, local, , m, my_bank, m.c:1',
 				'l2 = $09C010 ; addr, local, , m, my_bank, m.c:2'
 			];
@@ -151,8 +180,8 @@ suite('z88dk map file', () => {
 			assert.ok(warnings[0].includes('Page 18'), warnings[0]);
 			assert.ok(warnings[0].includes("'l1'"), warnings[0]);
 			// The conversion itself does not warn
-			assert.equal(convert(lines[0]), page(0, 0xC000));
-			assert.equal(convert(lines[1]), page(0, 0xC010));
+			assert.equal(convert(lines[1]), page(0, 0xC000));
+			assert.equal(convert(lines[2]), page(0, 0xC010));
 			assert.equal(convert('l3 = $09C020 ; addr, local, , m, my_bank, m.c:3'), page(0, 0xC020));
 			assert.equal(warnings.length, 1);
 		});

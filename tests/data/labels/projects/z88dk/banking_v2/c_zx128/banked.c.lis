@@ -1,4 +1,4 @@
-/var/folders/gr/817lnxns137006z93d2dz7b00000gn/T/tmpMorM1ZW3.asm:
+/var/folders/gr/817lnxns137006z93d2dz7b00000gn/T/tmptkkkPcSH.asm:
      1                          MODULE banked_c
      2                          LINE 0, "banked.c"
 banked.c:
@@ -246,7 +246,7 @@ banked.c:
    241                          ;--------------------------------------------------------
    242                          ; code
    243                          ;--------------------------------------------------------
-   244                          	SECTION BANK_6
+   244                          	SECTION banked_code
    245                          C_LINE 1,"banked.c::x::0::7"
 banked.c::x::0::7:
      1                          ;	---------------------------------

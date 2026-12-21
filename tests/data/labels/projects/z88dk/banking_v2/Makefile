@@ -4,7 +4,7 @@
 #   make          rebuild everything and reduce the map files to what the tests use
 #   make c_zx128  rebuild a single project (unreduced output)
 #   make clean    remove the build products (the tracked .lis and .map files are kept)
-PROJECTS = c_zx48 c_zx128 c_zxn asm_zx48 asm_zx128 asm_zxn
+PROJECTS = c_zx48 c_zx128 c_zxn asm_zx48 asm_zx128 asm_zx128_no_bank_name asm_zxn
 
 all: $(PROJECTS)
 # 	# Reduce the map files to the symbols of the project modules and the section heads

@@ -1,0 +1,49 @@
+main.asm:
+     1                          ; Like asm_zx128, but the section 'extra' has a 24 bit ORG and no bank (BANK_n
+     2                          ; or PAGE_n) in its name. The map file does not tell if $04 is a 16k bank or an
+     3                          ; 8k page. So DeZog shows a warning and ignores the bank, i.e. breakpoints and
+     4                          ; stepping do not work in _far.
+     5                          SECTION CODE            ; No bank, 16 bit ORG: default mapping
+     6                          org $8000
+     7                          SECTION code_user
+     8                          
+     9                          SECTION BANK_3_CODE     ; Bank in the name: works
+    10                          org $C000
+    11                          SECTION fn_code
+    12                          
+    13                          SECTION extra           ; 24 bit ORG, no bank in the name: warning
+    14                          org $04C000
+    15                          SECTION far_code
+    16                          
+    17                          SECTION code_user
+    18                          PUBLIC _main
+    19                          _main:
+    20                          	; Page each bank in at $C000 (port $7FFD, ROM 1) and call its function
+    21  0000  01fd7f            	ld bc,$7FFD
+    22  0003  3e13              	ld a,$10+3
+    23  0005  ed79              	out (c),a
+    24  0007  cd0000            	call _bank3_fn
+    25  000a  3e14              	ld a,$10+4
+    26  000c  ed79              	out (c),a
+    27  000e  cd0000            	call _far
+    28  0011  3e10              	ld a,$10+0
+    29  0013  ed79              	out (c),a
+    30  0015  c9                	ret
+    31                          
+    32                          SECTION fn_code
+    33                          PUBLIC _bank3_fn
+    34                          _bank3_fn:
+    35  0000  00                	nop
+    36  0001  c9                	ret
+    37                          
+    38                          SECTION far_code
+    39                          PUBLIC _far
+    40                          _far:
+    41  0000  00                	nop
+    42  0001  c9                	ret
+    43                          
+    44                          ; Start address and stack of the image, read by appmake from the map file
+    45                          PUBLIC __crt_org_code, __register_sp
+    46                          defc __crt_org_code = $8000
+    47                          defc __register_sp = $7FF0
+    48                          

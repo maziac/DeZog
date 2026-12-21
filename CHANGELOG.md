@@ -29,7 +29,7 @@
 - Sprites and sprite patterns views visually enhanced.
 - PR #197: "z88dkv2" improvements for C code:
   - Uses the C line information of the map file if z88dk was used with "-debug" (requires a z88dk nightly from 2026-04-21 or later).
-  - Banked code (requires a z88dk nightly from 2026-10-21 or later): the bank is taken from the block name of the section ("BANK_n", "BANK_n_L/H", "PAGE_n"). This also works for banks with 16 bit addresses, e.g. "BANK_0" at 0x8000. Otherwise the bank in the upper bits of the map file addresses is used, in the numbering of the "ZXNEXT" (8k pages) or "ZX128K" (16k banks) memory model. With older z88dk versions the bank information is ignored (64k).
+  - Banked code (requires z88dk>= v2.5): the bank is taken from the block name of the section ("BANK_n", "BANK_n_L/H", "PAGE_n"). This also works for banks with 16 bit addresses, e.g. "BANK_0" at 0x8000. Banked addresses (24 bit) in a block without a bank in its name are treated as 64k addresses and a warning is shown. With older z88dk versions the bank information is ignored (64k). (Changes done by vmorilla).
   - sccz80 support.
   - Fixed C lines of sources in sub directories. Files with the same name in different directories get a warning.
 

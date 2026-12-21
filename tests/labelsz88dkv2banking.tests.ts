@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import {suite, test, setup} from 'mocha';
+import {readFileSync} from 'fs';
 import {LabelsClass} from '../src/labels/labels';
 import {MemoryModelZxNext} from '../src/remotes/MemoryModel/zxnextmemorymodels';
 import {MemoryModelZx128k, MemoryModelZx48k} from '../src/remotes/MemoryModel/zxspectrummemorymodels';
@@ -75,6 +76,33 @@ suite('Labels (z88dk v2 banking projects)', () => {
 			assert.equal(addrOfLine('main.asm', 44), page(8, 0xC001));
 		});
 
+		test('zx128, no bank in the section name', () => {
+			const prevFunc = LabelsClass.addDiagnosticsErrorFunc;
+			try {
+				for (const mm of [new MemoryModelZx128k(), new MemoryModelZxNext()]) {
+					const warnings: string[] = [];
+					const locations: string[] = [];
+					LabelsClass.addDiagnosticsErrorFunc = (message, _severity, filepath, line) => {
+						warnings.push(message);
+						// The line of the map file that is reported
+						locations.push(readFileSync(filepath).toString().split('\n')[line]);
+					};
+					lbls = new LabelsClass();
+					read('asm_zx128_no_bank_name', mm, 'main.lis');
+					assert.equal(warnings.length, 1);
+					assert.ok(warnings[0].includes("section 'extra'"), warnings[0]);
+					assert.ok(locations[0].startsWith('_far '), locations[0]);
+					// far_code in block extra, 24 bit ORG $04C000: the bank is ignored
+					assert.equal(lbls.getNumberForLabel('_far'), page(0, 0xC000));
+				}
+			}
+			finally {
+				LabelsClass.addDiagnosticsErrorFunc = prevFunc;
+			}
+			// fn_code in block BANK_3_CODE is not affected (ZX Next: page 6)
+			assert.equal(lbls.getNumberForLabel('_bank3_fn'), page(6, 0xC000));
+		});
+
 		test('zxn', () => {
 			read('asm_zxn', new MemoryModelZxNext(), 'main.lis');
 			// CODE: default (page 11 at 0x6000)
@@ -107,7 +135,7 @@ suite('Labels (z88dk v2 banking projects)', () => {
 
 		test('zx128', () => {
 			read('c_zx128', new MemoryModelZx128k(), '*.c.lis');
-			assert.equal(lbls.getNumberForLabel('_main'), page(2, 0x823B));
+			assert.equal(lbls.getNumberForLabel('_main'), page(2, 0x823C));
 			// banked_code in block BANK_6_CODE (mmap.asm)
 			assert.equal(lbls.getNumberForLabel('_banked_fn'), page(6, 0xC000));
 			assert.equal(addrOfLine('banked.c', 1), page(6, 0xC000));

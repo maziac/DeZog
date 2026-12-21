@@ -157,11 +157,9 @@ main.asm:
  * see sourceBank.
  * Without block information (z88dk older than 2026-10-21) the banks are
  * ignored, i.e. all addresses are 64k addresses.
- * Otherwise the bank of the address is taken in the numbering of the
- * memory model: 8k pages for ZXNEXT (page 20 at 0x14C000), 16k banks
- * for ZX128K (bank 3 at 0x03C000).
- * For ZXNEXT the code of an even page may span 16k, i.e. the upper 8k of
- * the 16k block belongs to the next (odd) page, e.g. 0x10E000 is in page 17.
+ * If the block name contains no bank, the bank in the bits above 0xFFFF is
+ * ignored (with a warning): z88dk does not tell if it is a 16k bank or an
+ * 8k page.
  *
  * Debug information ("-debug"):
  * If the map file contains __C_LINE_ symbols (z88dk option "-debug", see
@@ -638,7 +636,7 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 		for (const sym of this.cLineSymbols) {
 			const info = parseLineLocation(sym.location);
 			if (!info) {
-				this.sendWarning("Could not parse location '" + sym.location + "' of '" + sym.name + "'.", "warning", (config as Z88dkConfig).mapFile);
+				this.sendWarning("Could not parse location '" + sym.location + "' of '" + sym.name + "'.", "warning", (config as Z88dkConfig).mapFile, sym.lineNr);
 				continue;
 			}
 			located.push({sym, info});
@@ -811,7 +809,7 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 		this.warnedAmbiguousFiles.add(key);
 		this.sendWarning("The C files " + files.join(', ') + " have the same name ('" + name + "', module '" + module
 			+ "'). The map file contains no directories, so some of their C lines are missing and cannot be debugged. Rename one of the files.",
-			"warning", (this.config as Z88dkConfig).mapFile);
+			"warning", (this.config as Z88dkConfig).mapFile, 0);
 	}
 
 
@@ -841,8 +839,8 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 
 		// Iterate over map file
 		const lines = readFileSync(mapFile).toString().split('\n');
-		for (const line of lines) {
-			const sym = parseMapLine(line);
+		for (const [lineNr, line] of lines.entries()) {
+			const sym = parseMapLine(line, lineNr);
 			if (!sym)
 				continue;
 			if (sym.name.startsWith(C_LINE_PREFIX)) {
@@ -883,7 +881,12 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 	}
 
 
-	/** Returns the bank of a z88dk address as passed to funcConvertBank.
+	/** Converts the z88dk (source) bank of an address into the bank that is
+	 * passed to funcConvertBank.
+	 * z88dk has no memory model for the whole program. Instead the block name
+	 * tells the bank size of each section (BANK=16k, PAGE=8k). So the source
+	 * side of the conversion is done here, per address, and
+	 * checkMappingToTargetMemoryModel only has to handle the target.
 	 * The bank is a ZX Next 8k page + 1. 0 means that the address carries
 	 * no bank information, i.e. the bank of the initial slot configuration
 	 * is used.
@@ -892,36 +895,16 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 	 *    with the same rules as appmake:
 	 *    "BANK_n": 16k bank n, "BANK_n_L"/"BANK_n_H": lower/upper 8k of
 	 *    16k bank n, "PAGE_n": 8k pages starting at page n.
-	 * 2. Bits 16-23 of the address. z88dk does not tell which numbering was
-	 *    used, so the numbering of the memory model is assumed: 8k pages for
-	 *    ZXNEXT, 16k banks for ZX128K. An even 8k page may span 16k, i.e.
-	 *    the upper 8k belongs to the next page.
-	 *    For other memory models there is no bank information.
-	 * 3. Otherwise (address <= 0xFFFF): no bank information.
+	 * 2. Otherwise: no bank information. Bits 16-23 of the address are not
+	 *    used: z88dk does not tell if they are a 16k bank or an 8k page
+	 *    (see checkUnknownBankSize).
 	 * @param value The z88dk address.
 	 * @param section The section of the address.
 	 */
 	protected sourceBank(value: number, section: string): number {
-		const addr64k = value & 0xFFFF;
-		const half = (addr64k >>> 13) & 0x01;	// Lower or upper 8k of a 16k bank
-
-		// Block name
-		const block = this.sectionBlocks.get(section);
-		if (block) {
-			const page = this.blockPage(block, addr64k);
-			if (page !== undefined)
-				return page + 1;
-		}
-
-		// Bits 16-23
-		if (value <= 0xFFFF)
-			return 0;
-		const bank = value >>> 16;
-		if (this.memoryModel instanceof MemoryModelZxNextBase)
-			return (bank | half) + 1;	// Upper 8k of an even page
-		if (this.memoryModel instanceof MemoryModelZx128k)
-			return 2 * bank + half + 1;
-		return 0;
+		const block = this.sectionBlocks.get(section) ?? '';
+		const page = this.blockPage(block, value & 0xFFFF);
+		return (page === undefined) ? 0 : page + 1;
 	}
 
 
@@ -963,6 +946,8 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 
 	/** Sets up the conversion of the z88dk banks into the banks of the
 	 * target memory model (funcConvertBank).
+	 * Note: Only the target memory model is checked here. The source side
+	 * (16k banks or 8k pages) is already converted to 8k pages by sourceBank.
 	 * The z88dk bank (see sourceBank) is a ZX Next 8k page + 1, 0 if the
 	 * address carries no bank information.
 	 * - 0: The bank is taken from the initial slot configuration of the
@@ -1011,6 +996,7 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 			return;
 		}
 
+		this.checkUnknownBankSize();
 		this.checkPagesConvertible(convertPage);
 
 		this.funcConvertBank = (addr64k: number, bank: number) => {
@@ -1035,7 +1021,7 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 	protected checkNoBlockInfo() {
 		const banked = this.mapAddressSymbols().find(sym => sym.value > 0xFFFF);
 		if (banked)
-			this.sendWarning("The map file contains banked addresses (e.g. '" + banked.name + "' = $" + HexFormat.getHexString(banked.value, 6) + ") but no block information of the sections. Banking requires a z88dk from 2026-10-21 or later. The bank information is ignored.", "warning", (this.config as Z88dkConfig).mapFile);
+			this.sendWarning("The map file contains banked addresses (e.g. '" + banked.name + "' = $" + HexFormat.getHexString(banked.value, 6) + ") but no block information of the sections. Banking requires a z88dk from 2026-10-21 or later. The bank information is ignored.", "warning", (this.config as Z88dkConfig).mapFile, banked.lineNr);
 	}
 
 
@@ -1046,7 +1032,25 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 		const banked = this.mapAddressSymbols().find(sym => sym.value > 0xFFFF
 			|| this.blockPage(this.sectionBlocks.get(sym.section) ?? '', sym.value & 0xFFFF) !== undefined);
 		if (banked)
-			this.sendWarning("Banked addresses (e.g. '" + banked.name + "' in section '" + banked.section + "') are only supported for the ZX128K and ZX Next memory models. The bank information is ignored.", "warning", (this.config as Z88dkConfig).mapFile);
+			this.sendWarning("Banked addresses (e.g. '" + banked.name + "' in section '" + banked.section + "') are only supported for the ZX128K and ZX Next memory models. The bank information is ignored.", "warning", (this.config as Z88dkConfig).mapFile, banked.lineNr);
+	}
+
+
+	/** Warns (once per block) about banked addresses (bits 16-23) in a block
+	 * without a bank in its name. It is unknown if the bank is a 16k bank or
+	 * an 8k page.
+	 */
+	protected checkUnknownBankSize() {
+		const warned = new Set<string>();
+		for (const sym of this.mapAddressSymbols()) {
+			if (sym.value <= 0xFFFF || this.sourceBank(sym.value, sym.section) !== 0)
+				continue;
+			const block = this.sectionBlocks.get(sym.section) ?? sym.section;
+			if (warned.has(block))
+				continue;
+			warned.add(block);
+			this.sendWarning("The bank of '" + sym.name + "' = $" + HexFormat.getHexString(sym.value, 6) + " is ignored: the name of section '" + block + "' does not tell if it is a 16k bank or an 8k page. Use a section name with 'BANK_n' (16k) or 'PAGE_n' (8k).", "warning", (this.config as Z88dkConfig).mapFile, sym.lineNr);
+		}
 	}
 
 
@@ -1065,7 +1069,7 @@ export class Z88dkLabelParserV2 extends LabelParserBase {
 			if (warned.has(page) || convertPage(page, addr64k) !== undefined)
 				continue;
 			warned.add(page);
-			this.sendWarning("Page " + page + " (8k) of '" + sym.name + "' (section '" + sym.section + "') cannot be converted to a bank of the memory model at $" + HexFormat.getHexString(addr64k, 4) + ". The bank information is ignored.", "warning", (this.config as Z88dkConfig).mapFile);
+			this.sendWarning("Page " + page + " (8k) of '" + sym.name + "' (section '" + sym.section + "') cannot be converted to a bank of the memory model at $" + HexFormat.getHexString(addr64k, 4) + ". The bank information is ignored.", "warning", (this.config as Z88dkConfig).mapFile, sym.lineNr);
 		}
 	}
 }

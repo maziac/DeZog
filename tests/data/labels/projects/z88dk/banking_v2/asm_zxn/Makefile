@@ -6,21 +6,13 @@ APPMAKE  ?= z88dk-appmake
 
 all: main.nex
 
-main.map main_extra.bin: main.asm
+# NEX file. appmake takes the banks from the section names (BANK_n, PAGE_n) and
+# the org and the stack from the map file (__crt_org_code, __register_sp).
+# Note: main.map is tracked, i.e. it may exist without the .bin files. So it
+# is not used as a prerequisite.
+main.nex: main.asm
 	$(ASM) $(ASMFLAGS) main.asm
-
-# NEX file.
-# appmake does not understand sections with a 24 bit ORG, so it gets a copy
-# of the output (image.map, image*.bin) in which the section 'extra'
-# ($14xxxx) is renamed to PAGE_20. The org and the stack, which appmake
-# reads from the map file, are added to the copy.
-main.nex: main.map main_extra.bin
-	sed -e 's/= \$$14\(....\) \(.*\), extra,/= $$\1 \2, PAGE_20,/' -e 's/^__extra_/__PAGE_20_/' main.map > image.map
-	echo '__crt_org_code = $$$(ORG) ; const, public, def, , ,' >> image.map
-	echo '__register_sp = $$$(SP) ; const, public, def, , ,' >> image.map
-	for f in main*.bin; do cp $$f image$${f#main}; done
-	mv image_extra.bin image_PAGE_20.bin
-	$(APPMAKE) +zxn --nex -b image -c image -o main.nex
+	$(APPMAKE) +zxn --nex -b main -c main -o main.nex
 
 # Removes the build products (the .lis and .map files are tracked)
 clean:

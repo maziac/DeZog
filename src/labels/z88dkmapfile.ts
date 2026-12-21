@@ -32,6 +32,8 @@ export interface Z88dkMapSymbol {
 	section: string;
 	/// The location, e.g. "main.asm:15" or "factorial.c::x::10000::3:11".
 	location: string;
+	/// The line number in the map file, 0-based.
+	lineNr: number;
 }
 
 
@@ -68,9 +70,10 @@ const locationSimpleRegEx = /^(.+?)\s*:(\d+)$/;
 
 /** Parses one line of the map file.
  * @param line E.g. "_main = $14001A ; addr, public, , main_c, PAGE_20_CODE, main.c:5"
+ * @param lineNr The line number in the map file, 0-based.
  * @returns The symbol or undefined if the line could not be parsed.
  */
-export function parseMapLine(line: string): Z88dkMapSymbol | undefined {
+export function parseMapLine(line: string, lineNr = 0): Z88dkMapSymbol | undefined {
 	const match = mapLineRegEx.exec(line.trimEnd());
 	if (!match)
 		return undefined;
@@ -84,7 +87,8 @@ export function parseMapLine(line: string): Z88dkMapSymbol | undefined {
 		module: trim(3),
 		section: trim(4),
 		// The location is the last field. Join in case the file name contains a comma.
-		location: fields.slice(5).join(',').trim()
+		location: fields.slice(5).join(',').trim(),
+		lineNr
 	};
 }
 

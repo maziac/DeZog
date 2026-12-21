@@ -1,0 +1,53 @@
+{
+    "configurations": [
+        {
+            "type": "dezog",
+            "request": "launch",
+            "name": "zsim ZX128K",
+            "zsim": {
+                "memoryModel": "ZX128K"
+            },
+            "remoteType": "zsim",
+            "z88dkv2": [
+                {
+                    "path": "*.lis",
+                    "srcDirs": [
+                        ""
+                    ],
+                    "mapFile": "main.map",
+                    "excludeFiles": []
+                }
+            ],
+            "startAutomatically": false,
+            "rootFolder": "${workspaceFolder}",
+            "topOfStack": "__register_sp",
+            "load": "main.sna",
+            "tmpDir": ".tmp"
+        },
+        {
+            "type": "dezog",
+            "request": "launch",
+            "name": "zsim ZXNEXT",
+            "zsim": {
+                "memoryModel": "ZXNEXT",
+                "Z80N": true
+            },
+            "remoteType": "zsim",
+            "z88dkv2": [
+                {
+                    "path": "*.lis",
+                    "srcDirs": [
+                        ""
+                    ],
+                    "mapFile": "main.map",
+                    "excludeFiles": []
+                }
+            ],
+            "startAutomatically": false,
+            "rootFolder": "${workspaceFolder}",
+            "topOfStack": "__register_sp",
+            "load": "main.sna",
+            "tmpDir": ".tmp"
+        }
+    ]
+}
