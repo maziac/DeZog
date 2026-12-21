@@ -1,26 +1,24 @@
-# Variations can be tested from the command line, e.g.:
-#   make CLIB=sdcc_ix
-#   make DEBUG=
-#   make CFLAGS_EXTRA=-O2
 TARGET   = zx
 SUBTYPE ?= -subtype=sna
-CLIB    ?= sdcc_iy
+COMPILER ?= -compiler=sdcc
 DEBUG   ?= -debug
 CFLAGS_EXTRA ?=
-ZCC      = zcc +$(TARGET) $(SUBTYPE) -clib=$(CLIB) $(DEBUG) $(CFLAGS_EXTRA)
-BANKFLAGS = --codesegBANK_6 --constsegBANK_6
+STACK    = -pragma-define:REGISTER_SP=0xC000
+NOLOADER = -pragma-define:CRT_DISABLELOADER=1
+ZCC      = zcc +$(TARGET) $(SUBTYPE) $(COMPILER) $(DEBUG) $(CFLAGS_EXTRA) $(STACK) $(NOLOADER)
+# The sections have no bank in their name, mmap.asm puts them in bank 6
+BANKFLAGS = --codeseg banked_code --constseg banked_const
 
 all: main.sna
 
 banked.o: banked.c
 	$(ZCC) -c --list $(BANKFLAGS) banked.c -o banked.o
 
-# 128K snapshot, contains bank 6. Also creates main.map and the listings.
-main.sna: main.c banked.o
-	$(ZCC) -m --list main.c banked.o -o main -create-app
+# mmap.asm has to be linked first, see there
+main.sna: mmap.asm main.c banked.o
+	$(ZCC) -m --list mmap.asm main.c banked.o -o main -create-app
 
-# Removes the build products (the .lis and .map files are tracked)
 clean:
-	rm -f *.o *.bin *.sna main main.lis
+	rm -f *.o *.bin *.sna main *.lis *.map 
 
 .PHONY: all clean
