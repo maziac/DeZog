@@ -1,7 +1,7 @@
 # Changelog
 
 # 3.7.4-rc1
-- Fixed: Theia IDE: webviews (e.g. the zsim simulator) stayed empty and the debug session did not start.
+- Fixed: DeZog does work now in Theia IDE.
 
 # 3.7.4
 - PR #193: Fixed bug where pressing 'stop' would sometimes take 5 seconds to disconnect. (mame)
