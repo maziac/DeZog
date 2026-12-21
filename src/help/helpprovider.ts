@@ -178,7 +178,7 @@ initAnchors();
 	 */
 	protected openDonateWebView() {
 		// Create vscode panel view
-		const vscodePanel = vscode.window.createWebviewPanel('', '', {preserveFocus: true, viewColumn: vscode.ViewColumn.Nine});
+		const vscodePanel = vscode.window.createWebviewPanel('dezog.donate', '', {preserveFocus: true, viewColumn: vscode.ViewColumn.Nine});
 		vscodePanel.title = 'Donate...';
 		// Read the file
 		const extPath = PackageInfo.extension.extensionPath;
