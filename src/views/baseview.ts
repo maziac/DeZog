@@ -126,7 +126,9 @@ export class BaseView extends EventEmitter {
 		}
 
 		// Create vscode panel view
-		this.vscodePanel = vscode.window.createWebviewPanel('', '', {preserveFocus: true, viewColumn: vscode.ViewColumn.Nine}, {enableScripts: true, enableFindWidget: enableGenericFindWidget, retainContextWhenHidden: true});
+		// Note: The view type must not be empty. Otherwise Theia uses different origins for the webview and its
+		// resources, i.e. no script is loaded and the launch would wait forever for the "loaded" message.
+		this.vscodePanel = vscode.window.createWebviewPanel('dezog.view', '', {preserveFocus: true, viewColumn: vscode.ViewColumn.Nine}, {enableScripts: true, enableFindWidget: enableGenericFindWidget, retainContextWhenHidden: true});
 		// Note: retainContextWhenHidden: true seems to contribute to the warning:
 		// "Found unexpected service worker controller. Waiting for controllerchange."
 		// But the warning seems harmless.

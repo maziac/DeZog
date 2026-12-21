@@ -44,7 +44,7 @@ export class WhatsNewView {
 	 */
 	constructor() {
 		// Create vscode panel view
-		this.vscodePanel = vscode.window.createWebviewPanel('', '', {preserveFocus: true, viewColumn: vscode.ViewColumn.Nine});
+		this.vscodePanel = vscode.window.createWebviewPanel('dezog.whatsNew', '', {preserveFocus: true, viewColumn: vscode.ViewColumn.Nine});
 
 		// Title
 		this.vscodePanel.title = "Whats New";
