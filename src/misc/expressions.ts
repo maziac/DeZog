@@ -7,7 +7,7 @@ import {HexFormat} from './hexformat';
 
 /**
  * Evaluation of expressions (with labels and registers) and formatting of values
- * (e.g. for hovering, logpoints, variables).
+ * (e.g. for hovering, variables).
  */
 export class Expressions {
 
@@ -132,29 +132,6 @@ export class Expressions {
 
 
 	/**
-	 * Evaluates all registers and labels in a string.
-	 * Also evaluates ${...}.
-	 * For parameters see replaceVarsWithValues.
-	 * Examples:
-	 * ${(HL)} == 5
-	 * @returns A number. In case of boolean: 0 or 1.
-	 * Throws an error if evaluation not possible.
-	  */
-	/*
-	public static async substCondition(expr: string): Promise<string> {
-		// Look for ${...} expressions
-		const exprSoph = await this.evalLogString(expr);
-
-		// Get all labels and simple register names replaced with numbers
-		const exprLabelled = this.replaceVarsWithValues(exprSoph);
-
-		// Return normal number
-		return exprLabelled;
-	}
-	*/
-
-
-	/**
 	 * Returns the full label form a label, lastLabel and modulePrefix info.
 	 * Is e.g. used on hovering to reconstruct a full label from a part of a label.
 	 * @param label The (found or main) label, e.g. "main.loop" or ".loop".
@@ -173,101 +150,6 @@ export class Expressions {
 			label = modulePrefix + label;
 		}
 		return label;
-	}
-
-
-	/**
-	 * Evaluates/formats a logstring.
-	 * The LOGPOINT syntax is:
-	 * ; LOGPOINT [group] text ${(var):signed} text ${reg:hex} text ${w@(reg)} text ${b@(reg):unsigned}
-	 * with:
-	 * [group]: (Note: the [ ] are meant literally here) The log group. Separate log groups might be turned on/off separately. E.g. "[SPRITES]". If omitted  DEFAULT" is used as group.
-	 * reg: a register name, e.g. A, BC, HL, IX, H, IXL.
-	 * var: a label.
-	 * text: A simple text that may include variables. Here are a few examples for variables:
-	 * LOGPOINT [SPRITES] Status=${A}, Counter=${(sprite.counter):unsigned}
-	 * LOGPOINT Status=${w@(HL)}, ${(DE)}, ${b@(DE)} Note: ${(DE)} is equal to ${b@(DE)} and prints the byte value at DE.
-	 *
-	 * The function is asynchronous as it might make calls to the Remote.
-	 * @param logString Starts after the [group].
-	*/
-	public static async evalLogString(logString: string): Promise<string> {
-		// logString e.g. "${b@(HL):hex}"
-		//await Remote.getRegisters();	// Make sure that registers are available.
-
-		// Replace does not work asynchrounously, therefore we need to store the results in arrays.
-		const offsets: Array<number> = [];
-		const promises: Array<Promise<string>> = [];
-
-		const regex = /\${(.*?)(:(.*?))?}/g;
-		const reAt = /([bw]@)?\((.*?)\)/i;
-		let offsCorrection = 0;
-		logString = logString.replace(regex, (match, statement /*p1*/, _p2, format /*p3*/, offset) => {
-			// 'statement' contains the statement, e.g. "b@(HL)".
-			// 'format' contains the formatting, e.g. "hex".
-			let promise = new Promise<string>(resolve => {
-				(async () => {
-					let size = 1;
-					try {
-						let value;
-						const reMatch = reAt.exec(statement);
-						if (reMatch) {
-							// Found something like "b@(HL)", "w@(LABEL)" or "(DE)".
-							size = (reMatch[1]?.startsWith('w')) ? 2 : 1;
-							// Get value of 'inner'
-							const addrString = reMatch[2];
-							const addr = Expressions.evalExpression(addrString);
-							// Get memory contents
-							const memValues = await Remote.readMemoryDump(addr, size);
-							value = memValues[0];
-							if (size > 1)
-								value += memValues[1] << 8;
-						}
-						else {
-							// It's a simple value, register or label.
-							value = Expressions.evalExpression(statement, true);
-							if (Z80RegistersClass.isRegister(statement) && statement.length > 1)
-								size = 2;	// Two byte register, e.g. "DE"
-						}
-
-						// Now format value
-						let formatString = format || 'unsigned';
-						formatString = '${' + formatString + '}';
-						const formattedNumber = await this.numberFormatted('', value, size, formatString, undefined);
-						resolve(formattedNumber);
-					}
-					catch (e) {
-						// Return the error in case of an error.
-						resolve(e);
-					}
-				})();
-			});
-			// Store
-			offset -= offsCorrection;
-			offsets.push(offset);
-			promises.push(promise);
-			offsCorrection += match.length;
-			return '';
-		});
-
-		// Wait on all promises
-		const data = await Promise.all(promises);
-
-		// Create string
-		let result = '';
-		let replacement;
-		let i = 0;
-		while (replacement = data.shift()) {
-			const offset = offsets.shift() as number;
-			const length = offset - i;
-			result += logString.substring(i, i + length);
-			i = offset;
-			result += replacement;
-		}
-		// Add last
-		result += logString.substring(i);
-
-		return result;
 	}
 
 
