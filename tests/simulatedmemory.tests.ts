@@ -280,6 +280,18 @@ suite('SimulatedMemory', () => {
 			assert.deepEqual(mem.readBlock64(0x2100, 4), new Uint8Array([0x11, 0x12, 0x13, 0x14]));
 		});
 
+		test('getMemory8', () => {
+			assert.equal(mem.getMemory8(0x0100), 0x01);
+			assert.equal(mem.getMemory8(0x2100), 0x11);
+			// Does not trigger a watchpoint
+			mem.setWatchpoint(0x2100, 1, 'r');
+			mem.getMemory8(0x2100);
+			mem.getMemory16(0x2100);
+			assert.equal(mem.hitAddress, -1);
+			mem.read8(0x2100);
+			assert.equal(mem.hitAddress, 0x2100);
+		});
+
 		test('getMemory16/32', () => {
 			assert.equal(mem.getMemory16(0x0100), 0x0201);
 			assert.equal(mem.getMemory32(0x0100), 0x04030201);

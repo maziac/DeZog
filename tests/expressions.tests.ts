@@ -577,4 +577,9 @@ suite('Expressions', () => {
 
 	});
 
+
+	test('evalExpression: memory access not possible', () => {
+		assert.throws(() => Expressions.evalExpression('b@(1) == 1', false), /not possible here/);
+		assert.throws(() => Expressions.evalExpression('2*w@(1)', false), /not possible here/);
+	});
 });

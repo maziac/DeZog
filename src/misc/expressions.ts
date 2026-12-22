@@ -5,6 +5,12 @@ import {Utility} from './utility';
 import {HexFormat} from './hexformat';
 
 
+/** Reads a byte (size=1) or a word (size=2, little endian) from memory. */
+export type MemReader = (addr64k: number, size: 1 | 2) => number;
+/** Same as MemReader but asynchronous. */
+export type MemReaderAsync = (addr64k: number, size: 1 | 2) => Promise<number>;
+
+
 /**
  * Evaluation of expressions (with labels and registers) and formatting of values
  * (e.g. for hovering, variables).
@@ -33,13 +39,17 @@ export class Expressions {
 	 * "A == 7"  =>  "2 == 7"
 	 * @param expr The expression to evaluate. May contain math expressions and labels.
 	 * Also evaluates numbers in formats like '$4000', '2FACh', 100111b, 'G'.
+	 * The memory accessors 'b@(...)' and 'w@(...)' are left unchanged.
 	 * @param evalRegisters If true then register names will also be evaluated.
 	 * @param modulePrefix An optional prefix to use for each label. (sjasmplus)
 	 * @param lastLabel An optional last label to use for local labels. (sjasmplus)
 	 * @returns The 'expr' with all labels and registers replaced by numbers.
 	 */
 	public static replaceVarsWithValues(expr: string, evalRegisters = true, modulePrefix?: string, lastLabel?: string): string {
-		const exprLabelled = expr.replace(/(0x[a-fA-F0-9]+\b|(?<![\w@])[@a-zA-Z_\.][a-zA-Z0-9_\.]*'?|[\$][0-9a-fA-F]+\b|[a-fA-F0-9]+h\b|[01]+b\b|\d+\b|'[\S ]+')/g, (match, p1) => {	// NOSONAR
+		const exprLabelled = expr.replace(/((?<![\w@])[bw]@(?=\()|0x[a-fA-F0-9]+\b|(?<![\w@])[@a-zA-Z_\.][a-zA-Z0-9_\.]*'?|[\$][0-9a-fA-F]+\b|[a-fA-F0-9]+h\b|[01]+b\b|\d+\b|'[\S ]+')/g, (match, p1) => {	// NOSONAR
+			// Memory accessor?
+			if (p1 === 'b@' || p1 === 'w@')
+				return p1;
 			let res;
 			if (evalRegisters) {
 				// Check if it might be a register name.
@@ -107,27 +117,104 @@ export class Expressions {
 	 * @returns A number. In case of boolean: 0 or 1.
 	 * Throws an error if evaluation not possible.
 	 * Note: LogEval does something similar but async.
-	 * 'evalExpression' is e.g. used by the breakpoint condition.
 	  */
 	public static evalExpression(expr: string, evalRegisters = true, modulePrefix?: string, lastLabel?: string): number {
 		try {
 			// Get all labels and registers replaced with numbers
 			const exprLabelled = this.replaceVarsWithValues(expr, evalRegisters, modulePrefix, lastLabel);
+			if (this.MEM_ACCESSOR_REGEX.test(exprLabelled))
+				throw Error("Reading the memory with 'b@(...)' or 'w@(...)' is not possible here.");
 
 			// Evaluate
 			const result = (0, eval)(exprLabelled);	// Indirect call to eval.
-
-			// Check if boolean
-			if (typeof (result) == 'boolean')
-				return (result) ? 1 : 0;
-
-			// Return normal number
-			return result;
+			return this.booleanToNumber(result);
 		}
 		catch (e) {
 			// Rethrow
 			throw Error("Error evaluating '" + expr + "': " + e.message);
 		}
+	}
+
+
+	// Finds the memory accessors 'b@(' and 'w@('.
+	protected static readonly MEM_ACCESSOR_REGEX = /(?<![\w@])([bw])@\(/;
+	protected static readonly MEM_ACCESSOR_REGEX_ALL = new RegExp(this.MEM_ACCESSOR_REGEX, 'g');
+
+
+	/** Evaluates a (breakpoint) condition.
+	 * Same as 'evalExpression' but the condition may also read the memory with
+	 * 'b@(...)' (byte) and 'w@(...)' (word). E.g. "b@(HL) == 1".
+	 * @param condition The condition, may contain registers and labels.
+	 * @param readMem Called to read the memory.
+	 * @returns A number. In case of boolean: 0 or 1.
+	 * Throws an error if evaluation not possible.
+	 */
+	public static evalCondition(condition: string, readMem: MemReader): number {
+		if (!this.MEM_ACCESSOR_REGEX.test(condition))
+			return this.evalExpression(condition);
+		try {
+			const expr = this.replaceVarsWithValues(condition).replace(this.MEM_ACCESSOR_REGEX_ALL, "$1At(");
+			const func = new Function('bAt', 'wAt', `return (${expr});`);
+			const result = func(
+				(addr: number) => readMem(this.checkMemAddress(addr), 1),
+				(addr: number) => readMem(this.checkMemAddress(addr), 2)
+			);
+			return this.booleanToNumber(result);
+		}
+		catch (e) {
+			// Rethrow
+			throw Error("Error evaluating '" + condition + "': " + e.message);
+		}
+	}
+
+
+	/** Same as 'evalCondition' but the memory is read asynchronously.
+	 * I.e. for remotes that need to request the memory from the emulator.
+	 * @param condition The condition, may contain registers and labels.
+	 * @param readMem Called to read the memory. Only called for the parts of
+	 * the condition that are really evaluated.
+	 * @returns A number. In case of boolean: 0 or 1.
+	 * Throws an error if evaluation not possible.
+	 */
+	public static async evalConditionAsync(condition: string, readMem: MemReaderAsync): Promise<number> {
+		if (!this.MEM_ACCESSOR_REGEX.test(condition))
+			return this.evalExpression(condition);
+		try {
+			const expr = this.replaceVarsWithValues(condition).replace(this.MEM_ACCESSOR_REGEX_ALL, "await $1At(");
+			const func = new Function('bAt', 'wAt', `return (async () => (${expr}))();`);
+			const result = await func(
+				async (addr: number) => readMem(this.checkMemAddress(addr), 1),
+				async (addr: number) => readMem(this.checkMemAddress(addr), 2)
+			);
+			return this.booleanToNumber(result);
+		}
+		catch (e) {
+			// Rethrow
+			throw Error("Error evaluating '" + condition + "': " + e.message);
+		}
+	}
+
+
+	/** Checks the address used in 'b@(...)' and 'w@(...)'.
+	 * @param addr The calculated address.
+	 * @returns The address restricted to 64k.
+	 * Throws an error if it is not a number.
+	 */
+	protected static checkMemAddress(addr: any): number {
+		if (typeof addr !== 'number' || isNaN(addr))
+			throw Error("Invalid memory address.");
+		return addr & 0xFFFF;
+	}
+
+
+	/** Converts a boolean result to a number.
+	 * @param result The result of an evaluation.
+	 * @returns 0 or 1 for a boolean. Everything else is returned unchanged.
+	 */
+	protected static booleanToNumber(result: any): number {
+		if (typeof (result) == 'boolean')
+			return (result) ? 1 : 0;
+		return result;
 	}
 
 

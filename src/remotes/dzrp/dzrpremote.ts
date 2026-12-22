@@ -808,6 +808,8 @@ hl: 0x${HexFormat.getHexString(resp.hl, 4)}`;
 
 	/** Takes a breakpoint and checks if it's condition is true and if
 	 * log needs to be done.
+	 * The condition may read the memory, e.g. "b@(HL) == 1". In that case the
+	 * memory is requested from the remote.
 	 * @param bp The GenericBreakpoint.
 	 * @returns [condition, log]
 	 * condition:
@@ -817,13 +819,12 @@ hl: 0x${HexFormat.getHexString(resp.hl, 4)}`;
 	 * - undefined: No log breakpoint or condition not met
 	 * - otherwise: The logpoint text (and condition met).
 	 */
-	protected checkConditionAndLog(bp: GenericBreakpoint | undefined): {condition: string | undefined, log: LogEval | undefined} {
+	protected async checkConditionAndLog(bp: GenericBreakpoint | undefined): Promise<{condition: string | undefined, log: LogEval | undefined}> {
 		if (bp) {
 			if (bp.condition) {
 				// Check if condition is true
-				// REMARK: If I would allow 'await evalExpression' I could also allow e.g. memory checks
 				try {
-					const evalCond = Expressions.evalExpression(bp.condition, true);
+					const evalCond = await Expressions.evalConditionAsync(bp.condition, (addr64k, size) => this.readMemoryValue(addr64k, size));
 					if (evalCond != 0) {
 						// Condition is true
 						return {condition: bp.condition, log: bp.log};
@@ -842,6 +843,22 @@ hl: 0x${HexFormat.getHexString(resp.hl, 4)}`;
 			}
 		}
 		return {condition: '', log: undefined};
+	}
+
+
+	/** Reads a byte or a word from memory. Used for the breakpoint conditions.
+	 * @param addr64k The 64k address.
+	 * @param size 1=byte, 2=word (little endian).
+	 * @returns A promise with the value.
+	 */
+	protected async readMemoryValue(addr64k: number, size: 1 | 2): Promise<number> {
+		// A word at 0xFFFF wraps around
+		if (size === 2 && addr64k === 0xFFFF) {
+			const [low, high] = await this.readMemoryBlocks([{addr64k, size: 1}, {addr64k: 0, size: 1}]);
+			return low[0] + high[0] * 0x100;
+		}
+		const data = await this.readMemoryDump(addr64k, size);
+		return (size === 1) ? data[0] : data[0] + data[1] * 0x100;
 	}
 
 
@@ -999,7 +1016,7 @@ hl: 0x${HexFormat.getHexString(resp.hl, 4)}`;
 				// Loop over all matching breakpoints (normally only one, but could be 2 or more. E.g. if manual BP is at the same point as a LOGPOINT)
 				for (const bp of bps) {
 					// Check for condition
-					let {condition: cond, log} = this.checkConditionAndLog(bp);
+					let {condition: cond, log} = await this.checkConditionAndLog(bp);
 
 					// Emit log?
 					if (cond != undefined && log) {

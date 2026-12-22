@@ -39,6 +39,8 @@ import {Z80File} from '../dzrp/z80file';
 import {LogEvalBasicZx81} from '../../misc/zx81/logevalbasiczx81';
 import {Labels} from '../../labels/labels';
 import {LogZsim} from '../../log';
+import {LogEval} from '../../misc/logeval';
+import {Expressions} from '../../misc/expressions';
 import path = require('path');
 import * as os from 'os';
 import * as fs from 'fs';
@@ -600,6 +602,24 @@ export class ZSimRemote extends DzrpRemote {
 	}
 
 
+	/** Same as 'checkConditionAndLog' but synchronous.
+	 * For performance: is called inside the cpu loop, the simulated memory
+	 * can be read directly.
+	 * @param bp The GenericBreakpoint.
+	 * @returns See 'checkConditionAndLog'.
+	 */
+	protected checkConditionAndLogSync(bp: GenericBreakpoint): {condition: string | undefined, log: LogEval | undefined} {
+		let condition: string | undefined = bp.condition ?? '';
+		if (condition) {
+			const result = Expressions.evalCondition(condition, (addr64k, size) =>
+				(size === 1) ? this.memory.getMemory8(addr64k) : this.memory.getMemory16(addr64k));
+			if (result == 0)
+				condition = undefined;	// Condition not met
+		}
+		return {condition, log: bp.log};
+	}
+
+
 	/** Runs the cpu in time chunks in order to give time to other
 	 * processes. E.g. to receive a pause command.
 	 * @param bp1 Breakpoint 1 address or -1 if not used.
@@ -679,7 +699,7 @@ export class ZSimRemote extends DzrpRemote {
 						let bp;
 						for (const bpElem of bpInner) {
 							try {
-								const {condition, log} = this.checkConditionAndLog(bpElem);
+								const {condition, log} = this.checkConditionAndLogSync(bpElem);
 								// Emit log?
 								if (log) {
 									// Temporarily store

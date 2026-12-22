@@ -2042,9 +2042,11 @@ b@(HL) > 10
 
 Note 1: "&&" has higher priority than "||".
 
-Note 2: Brackets, "()", are used only for prioritization of the expression. To read the contents of an address use "b@(...)" or "w@(...)". "b@(address)" and "w@(address)" return the byte and word contents at 'address'
+Note 2: Brackets, "()", are used only for prioritization of the expression. To read the contents of an address use "b@(...)" or "w@(...)". "b@(address)" and "w@(address)" return the byte and word contents at 'address'.
+For all remotes other than "zsim" the memory has to be requested from the emulator each time the breakpoint is reached. I.e. such a condition can slow down the execution if the breakpoint is reached very often.
+If possible, put a register check first: in "A==5 && b@(HL)==1" the memory is only read if A is 5.
 
-Note 3: Some of the operators (like "!=", "||" or "b@(...)" are converted to the ZEsarUX format style (i.e. "=", "OR", "peek(...)") but you can also use the ZEsarUX style directly.
+Note 3: ZEsarUX evaluates the conditions itself. Operators like "!=" or "||" are converted to the ZEsarUX format style (i.e. "<>", "OR") but you can also use the ZEsarUX style directly. "b@(...)" and "w@(...)" are not converted, i.e. they are not available for ZEsarUX. Use the ZEsarUX functions, e.g. "peek(...)", instead.
 
 
 __Breakpoint Hit Count:__

@@ -584,6 +584,20 @@ export class SimulatedMemory implements Serializable {
 	}
 
 
+	// Reads 1 byte.
+	// This is **not** used by the Z80 CPU. I.e. other than read8 it does not
+	// trigger watchpoints and does not change the visual memory.
+	// Used e.g. for the breakpoint conditions.
+	// @param addr64k The 64k start address
+	// @returns The value
+	public getMemory8(addr64k: number): number {
+		const slotIndex = this.slotAddress64kAssociation[addr64k];
+		const bankNr = this.slots[slotIndex];
+		const offs = addr64k - this.slotRanges[slotIndex].start + this.getSlotBankOffset(slotIndex, bankNr);
+		return this.memoryBanks[bankNr][offs];
+	}
+
+
 	// Reads 2 bytes.
 	// This is **not** used by the Z80 CPU.
 	// Used e.g to read the WORD at SP.

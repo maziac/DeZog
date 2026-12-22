@@ -3,7 +3,10 @@ import {suite, test, setup} from 'mocha';
 import {ZSimRemote} from '../src/remotes/zsimulator/zsimremote';
 import {Settings} from '../src/settings/settings';
 import {WorkspacePaths} from '../src/misc/workspacepaths';
-import {Z80RegistersClass} from '../src/remotes/z80registers';
+import {Z80Registers, Z80RegistersClass} from '../src/remotes/z80registers';
+import {Remote} from '../src/remotes/remotebase';
+import {RemoteFactory} from '../src/remotes/remotefactory';
+import {CpuHistoryClass} from '../src/remotes/cpuhistory';
 import {MemoryModelColecoVision} from '../src/remotes/MemoryModel/colecovisionmemorymodels';
 import {SpectrumUlaScreen} from '../src/remotes/zsimulator/spectrumulascreen';
 
@@ -63,6 +66,95 @@ suite('ZSimRemote', () => {
 			zsim.ports.write(0x7FFD, 0b01000);
 			ulaBank = (zsim.zxUlaScreen as SpectrumUlaScreen).currentUlaBank;
 			assert.equal(1, ulaBank);
+		});
+	});
+
+
+	suite('breakpoint conditions with memory access', () => {
+		setup(() => {
+			const cfg: any = {
+				remoteType: 'zsim',
+				zsim: {memoryModel: 'RAM'},
+				history: {reverseDebugInstructionCount: 0, spotCount: 0, codeCoverageEnabled: false}
+			};
+			const launch = Settings.Init(cfg);
+			Settings.launch = launch;
+			Z80RegistersClass.createRegisters(launch);
+			RemoteFactory.createRemote(launch);	// Sets the global 'Remote', used by Expressions
+			CpuHistoryClass.setCpuHistory(undefined);	// Might be left over from other tests
+			zsim = Remote as ZSimRemote;
+			zsimAny = zsim as any;
+			zsimAny.configureMachine(launch.zsim);
+			zsimAny.z80Cpu.hl = 0x9000;
+			zsimAny.z80Cpu.bc = 0x1234;
+			zsim.memory.writeBlock64k(0x9000, new Uint8Array([0x01, 0x80, 0xFF]));
+			zsim.memory.writeBlock64k(0xFFFF, new Uint8Array([0x34, 0x12]));	// Wraps around
+			Z80Registers.setCache(zsimAny.z80Cpu.getRegisterData());
+		});
+
+		// [condition, is met]
+		const conditions: [string, boolean][] = [
+			['b@(hl) === 1', true],
+			['b@(HL) == 1', true],
+			['b@(HL) == 2', false],
+			['b@(HL+1) == 80h', true],
+			['w@(HL) == 0x8001', true],
+			['w@(9000h) == 0x8002', false],
+			['w@(0xFFFF) == 0x1234', true],
+			['w@(HL-1+1) - b@(HL) == 0x8000', true],
+			['b@(b@(HL)+0x9000) == 80h', true],	// nested
+			['B == 12h && b@(HL+2) > 0xFE', true],
+			['B == 13h && b@(HL+2) > 0xFE', false],
+			['!(b@(HL) == 1)', false],	// ASSERTION
+			['b@(HL)', true],
+			['b@(0x9100)', false],
+			['B == 0x12', true],
+			['', true],
+		];
+
+		for (const [condition, met] of conditions) {
+			test("'" + condition + "'", async () => {
+				const bp = {longAddress: 0x8000, condition};
+				const expected = met ? condition : undefined;
+				// Used in the cpu loop
+				assert.equal(zsimAny.checkConditionAndLogSync(bp).condition, expected);
+				// Used by all DZRP remotes
+				assert.equal((await zsimAny.checkConditionAndLog(bp)).condition, expected);
+			});
+		}
+
+		test('errors', async () => {
+			for (const condition of ['b@(unknown_label) == 1', 'b@() == 1', 'b@(HL == 1']) {
+				const bp = {longAddress: 0x8000, condition};
+				assert.throws(() => zsimAny.checkConditionAndLogSync(bp), /Error evaluating/);
+				await assert.rejects(zsimAny.checkConditionAndLog(bp), /Error evaluating/);
+			}
+		});
+
+		test('memory is only read if required', async () => {
+			let count = 0;
+			const orig = zsimAny.sendDzrpCmdReadMemBlocks;
+			zsimAny.sendDzrpCmdReadMemBlocks = async (blocks: any) => {
+				count++;
+				return orig.call(zsim, blocks);
+			};
+			await zsimAny.checkConditionAndLog({longAddress: 0x8000, condition: 'B == 0x13 && b@(HL) == 1'});
+			assert.equal(count, 0);
+			await zsimAny.checkConditionAndLog({longAddress: 0x8000, condition: 'B == 0x12 && b@(HL) == 1'});
+			assert.equal(count, 1);
+		});
+
+		test('continue', async () => {
+			// L: INC (HL); JR L
+			zsim.memory.writeBlock64k(0x8000, new Uint8Array([0x34, 0x18, 0xFD]));
+			zsimAny.z80Cpu.pc = 0x8000;
+			const longAddress = Z80Registers.createLongAddress(0x8000, zsim.memory.getSlots());
+			await zsim.setBreakpoint({longAddress, condition: 'b@(hl) === 5'} as any);
+			zsim.startProcessing();
+			const reason = await zsim.continue();
+			assert.ok(reason.includes('Condition: b@(hl) === 5'), reason);
+			assert.equal(zsim.memory.getMemory8(0x9000), 5);
+			assert.equal(zsimAny.z80Cpu.pc, 0x8000);
 		});
 	});
 
