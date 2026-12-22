@@ -568,7 +568,7 @@ export class ZesaruxRemote extends RemoteBase {
 						let conditionTrue = true;
 						if (abp.condition != undefined) {
 							try {
-								const evalCond = Expressions.evalExpression(abp.condition, true);
+								const evalCond = await Expressions.evalConditionAsync(abp.condition, (addr64k, size) => this.readMemoryValue(addr64k, size));
 								conditionTrue = (evalCond != 0);
 							}
 							catch (e) {}	// Ignore errors
@@ -592,12 +592,30 @@ export class ZesaruxRemote extends RemoteBase {
 
 
 	/**
+	 * Reads a byte or a word from memory. Used for the ASSERTION conditions.
+	 * @param addr64k The 64k address.
+	 * @param size 1=byte, 2=word (little endian).
+	 * @returns A promise with the value.
+	 */
+	protected async readMemoryValue(addr64k: number, size: 1 | 2): Promise<number> {
+		const low = (await this.readMemoryDump(addr64k, 1))[0];
+		if (size === 1)
+			return low;
+		// A word at 0xFFFF wraps around
+		const high = (await this.readMemoryDump((addr64k + 1) & 0xFFFF, 1))[0];
+		return low + high * 0x100;
+	}
+
+
+	/**
 	 * Extracts the break reason from the zesarux text returned for the zrcp "run"
 	 * command.
 	 * @param text E.g. Running until a breakpoint, key press or data sent, menu opening or other event
 	 * Breakpoint fired: PC=811FH AND (A<>0)
 	 *   811F LD A,03"
 	 * @returns E.g. "Breakpoint fired: PC=811FH AND (A<>0)"
+	 * The ZEsarUX functions "PEEK(...)" and "PEEKW(...)" are converted back to
+	 * "b@(...)" and "w@(...)", see convertCondition.
 	 */
 	protected getBreakReason(text: string): string {
 		// The reason is the 2nd line
@@ -605,7 +623,7 @@ export class ZesaruxRemote extends RemoteBase {
 		const textArray = text.split('\n');
 		for (const reason of textArray)
 			if ((reason.indexOf('point hit') >= 0) || (reason.indexOf('point fired') >= 0)) {
-				result = reason;
+				result = reason.replace(/\bpeek(w?)\s*\(/gi, (_match, w) => (w) ? 'w@(' : 'b@(');
 				break;
 			}
 		return result;
@@ -1014,7 +1032,7 @@ export class ZesaruxRemote extends RemoteBase {
 	 * With version 8.0 ZEsarUX got a new parser which is very flexible,
 	 * so the condition is not changed very much.
 	 * Only the C-style operators like "&&", "||", "==", "!=" are added.
-	 * Furthermore "b@(...)" and "w@(...)" are converted to "peek(...)" and "peekw(...)".
+	 * Furthermore "b@(...)" and "w@(...)" are converted to "PEEK(...)" and "PEEKW(...)".
 	 * And "!(...)" is converted to "not(...)" (only with brackets).
 	 * Note: The original ZEsarUX operators are not forbidden. E.g. "A=1" is allowed as well as "A==1".
 	 * Labels: ZEsarUX does not know the labels only addresses. Therefore all
@@ -1031,8 +1049,8 @@ export class ZesaruxRemote extends RemoteBase {
 		if (condition == '!(false)')
 			return '';	// Always true
 
-		// Convert labels
-		let regex = /\b[_a-z][.0-9a-z_]*\b/gi;
+		// Convert labels (but not the memory accessors 'b@(' and 'w@(')
+		let regex = /\b(?![bw]@\()[_a-z][.0-9a-z_]*\b/gi;
 		let conds = condition.replace(regex, label => {
 			// Check if register
 			if (Z80RegistersClass.isRegister(label))
@@ -1045,6 +1063,11 @@ export class ZesaruxRemote extends RemoteBase {
 			addr &= 0xFFFF;	// for conditions only 64k are used
 			return addr.toString();
 		});
+
+		// Convert memory accessors.
+		// Note: is done after the label conversion, otherwise 'PEEK' could be treated as label.
+		conds = conds.replace(/(?<![\w@])b@\(/g, 'PEEK(');
+		conds = conds.replace(/(?<![\w@])w@\(/g, 'PEEKW(');
 
 		// Convert operators
 		conds = conds.replace(/==/g, '=');
