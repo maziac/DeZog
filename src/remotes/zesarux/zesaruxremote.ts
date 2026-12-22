@@ -614,8 +614,6 @@ export class ZesaruxRemote extends RemoteBase {
 	 * Breakpoint fired: PC=811FH AND (A<>0)
 	 *   811F LD A,03"
 	 * @returns E.g. "Breakpoint fired: PC=811FH AND (A<>0)"
-	 * The ZEsarUX functions "PEEK(...)" and "PEEKW(...)" are converted back to
-	 * "b@(...)" and "w@(...)", see convertCondition.
 	 */
 	protected getBreakReason(text: string): string {
 		// The reason is the 2nd line
@@ -623,7 +621,7 @@ export class ZesaruxRemote extends RemoteBase {
 		const textArray = text.split('\n');
 		for (const reason of textArray)
 			if ((reason.indexOf('point hit') >= 0) || (reason.indexOf('point fired') >= 0)) {
-				result = reason.replace(/\bpeek(w?)\s*\(/gi, (_match, w) => (w) ? 'w@(' : 'b@(');
+				result = reason;
 				break;
 			}
 		return result;

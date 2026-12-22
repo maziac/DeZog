@@ -1948,7 +1948,6 @@ In the vscode UI ASSERTION breakpoints can be turned on or off alltogether in th
 
 
 Notes:
-- ASSERTION is not available in ZEsarUX.
 - you can use "ASSERTION" only, which evaluates to "ASSERTION false". I.e. this is equivalent to an unconditional break.
 - The assertions are checked in the list file. I.e. whenever you change an ASSERTION it is not immediately used. You have to assemble a new list file and start the debugger anew.
 - Other than for sjasmplus ASSERTIONs are evaluated also in not assembled areas, e.g. in case the surrounding IF/ENDIF is not valid.

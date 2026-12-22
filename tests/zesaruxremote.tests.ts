@@ -301,11 +301,11 @@ suite('ZesaruxRemote', () => {
 			assert.equal(remote.getPC(), 0x8010);
 		});
 
-		test('break reason shows b@(...) and w@(...)', async () => {
+		test('break reason is the unchanged ZEsarUX text', async () => {
 			await connect();
 			breakOnRun(0x8010, 'PC=8010H AND (PEEKW(HL)=1 OR peek(PEEKW(DE)+1)=2)');
 			const reason = await remote.continue();
-			assert.equal(reason, 'Breakpoint fired: PC=8010H AND (w@(HL)=1 OR b@(w@(DE)+1)=2)');
+			assert.equal(reason, 'Breakpoint fired: PC=8010H AND (PEEKW(HL)=1 OR peek(PEEKW(DE)+1)=2)');
 		});
 
 		test('several times', async () => {
