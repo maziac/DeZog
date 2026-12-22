@@ -99,7 +99,8 @@ export interface CustomMemoryBank {
 	// divided into 2x 8k slots/areas.
 	bankSize?: number;
 
-	// Optional offset of the bank within the slot.
-	// Only used for ZXNext ROM banks that span 2x 8k slots.
+	// Optional offset into the bank at which the slot starts.
+	// Used for banks (ROM or RAM) that span several slots, e.g. the
+	// 16k ZXNext ROM bank that spans 2x 8k slots.
 	bankOffset?: number;
 }

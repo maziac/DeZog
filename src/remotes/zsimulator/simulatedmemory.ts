@@ -146,24 +146,10 @@ export class SimulatedMemory implements Serializable {
 		const bankCount = memModel.banks.length;
 		this.memoryBanks = new Array<Uint8Array>(bankCount);
 		this.bankTypes = new Array<BankType>(bankCount);
-		const slotCount = memModel.initialSlots.length;
 		// Allocate
 		for (let i = 0; i < bankCount; i++) {
 			const bank = memModel.banks[i];
 			if (bank) {
-				// Check: bankOffset only allowed for ROM banks.
-				const bankType = bank.bankType;
-				if (bankType !== BankType.ROM) {
-					const slotBankOffsets = bank.slotBankOffsets;
-					if (slotBankOffsets) {
-						for (let slotIndex = 0; slotIndex < slotCount; slotIndex++) {
-							const slotBankOffset = slotBankOffsets[slotIndex] ?? 0;
-							if (slotBankOffset !== 0)
-								throw Error("bankOffset is only allowed for ROM banks.");
-						}
-					}
-				}
-
 				// Convert to memory bank
 				const memBank = new Uint8Array(bank.size);
 				this.memoryBanks[i] = memBank;
@@ -504,6 +490,18 @@ export class SimulatedMemory implements Serializable {
 	public m1Read8: (addr64k: number) => number;
 
 
+	/** Returns the offset inside the bank at which the given slot starts.
+	 * Is 0 unless the memory model defines a 'bankOffset' for the bank in this slot,
+	 * i.e. for banks that span several slots.
+	 * @param slotIndex The index of the slot.
+	 * @param bankNr The bank that is paged into the slot.
+	 * @returns The offset in bytes.
+	 */
+	protected getSlotBankOffset(slotIndex: number, bankNr: number): number {
+		return this.memoryModel.banks[bankNr]?.slotBankOffsets?.[slotIndex] ?? 0;
+	}
+
+
 	// Read 1 byte.
 	// This is used by the Z80 CPU.
 	// Note: no special check is done reading UNUSED memory. As this cannot be
@@ -529,6 +527,7 @@ export class SimulatedMemory implements Serializable {
 		const bankNr = this.slots[slotIndex];
 		const rangeStart = this.slotRanges[slotIndex].start;
 		const offs = addr64k - rangeStart;
+		// Note: same as getSlotBankOffset(), but inlined for performance.
 		const slotBankOffsets = this.memoryModel.banks[bankNr].slotBankOffsets;
 		const bankOffset = slotBankOffsets ? (slotBankOffsets[slotIndex] ?? 0) : 0;
 		const value = this.memoryBanks[bankNr][offs + bankOffset];
@@ -561,8 +560,11 @@ export class SimulatedMemory implements Serializable {
 		if (this.bankTypes[bankNr] === BankType.RAM) {
 			const rangeStart = this.slotRanges[slotIndex].start;
 			const offs = addr64k - rangeStart;
+			// Note: same as getSlotBankOffset(), but inlined for performance.
+			const slotBankOffsets = this.memoryModel.banks[bankNr].slotBankOffsets;
+			const bankOffset = slotBankOffsets ? (slotBankOffsets[slotIndex] ?? 0) : 0;
 			// Write
-			this.memoryBanks[bankNr][offs] = val;
+			this.memoryBanks[bankNr][offs + bankOffset] = val;
 		}
 	}
 
@@ -582,46 +584,45 @@ export class SimulatedMemory implements Serializable {
 	}
 
 
-	// Reads a value from the memory. Value can span over several bytes.
-	// This is **not** used by the Z80 CPU.
-	// Used to read the WORD at SP or to read a 4 byte opcode.
-	// @param addr64k The 64k start address
-	// @param size The length of the value in bytes.
-	// @returns The value (little endian)
-	public getMemoryValue(addr64k: number, size: number): number {
-		let value = 0;
-		let shift = 1;
-
-		for (let i = size; i > 0; i--) {
-			// Read
-			const slotIndex = this.slotAddress64kAssociation[addr64k];
-			const bankNr = this.slots[slotIndex];
-			const rangeStart = this.slotRanges[slotIndex].start;
-			const offs = addr64k - rangeStart;
-			const val8 = this.memoryBanks[bankNr][offs];
-			// Store
-			value += val8 * shift;
-			// Next
-			addr64k = (addr64k + 1) & 0xFFFF;
-			shift *= 256;
-		}
-
-		return value;
-	}
-
-
 	// Reads 2 bytes.
 	// This is **not** used by the Z80 CPU.
 	// Used e.g to read the WORD at SP.
+	// @param addr64k The 64k start address
+	// @returns The value (little endian)
 	public getMemory16(addr64k: number): number {
-		return this.getMemoryValue(addr64k, 2);
+		const slotIndex = this.slotAddress64kAssociation[addr64k];
+		const slotRange = this.slotRanges[slotIndex];
+		if (addr64k + 1 <= slotRange.end) {
+			// All bytes are inside the same slot (fast, used for the cpu history)
+			const bankNr = this.slots[slotIndex];
+			const bank = this.memoryBanks[bankNr];
+			const offs = addr64k - slotRange.start + this.getSlotBankOffset(slotIndex, bankNr);
+			return bank[offs] + bank[offs + 1] * 0x100;
+		}
+		// Crosses a slot boundary
+		const data = this.readBlock64(addr64k, 2);
+		return data[0] + data[1] * 0x100;
 	}
+
 
 	// Reads 4 bytes.
 	// This is **not** used by the Z80 CPU.
 	// Used to read an opcode which is max. 4 bytes.
+	// @param addr64k The 64k start address
+	// @returns The value (little endian)
 	public getMemory32(addr64k: number): number {
-		return this.getMemoryValue(addr64k, 4);
+		const slotIndex = this.slotAddress64kAssociation[addr64k];
+		const slotRange = this.slotRanges[slotIndex];
+		if (addr64k + 3 <= slotRange.end) {
+			// All bytes are inside the same slot (fast, used for the cpu history)
+			const bankNr = this.slots[slotIndex];
+			const bank = this.memoryBanks[bankNr];
+			const offs = addr64k - slotRange.start + this.getSlotBankOffset(slotIndex, bankNr);
+			return bank[offs] + bank[offs + 1] * 0x100 + bank[offs + 2] * 0x10000 + bank[offs + 3] * 0x1000000;
+		}
+		// Crosses a slot boundary
+		const data = this.readBlock64(addr64k, 4);
+		return data[0] + data[1] * 0x100 + data[2] * 0x10000 + data[3] * 0x1000000;
 	}
 
 
@@ -649,7 +650,7 @@ export class SimulatedMemory implements Serializable {
 		const slot = this.memoryModel.slotAddress64kAssociation[addr64k];
 		const bank = slots[slot];
 		const startAddr = this.memoryModel.slotRanges[slot].start;
-		const offset = addr64k - startAddr;
+		const offset = addr64k - startAddr + this.getSlotBankOffset(slot, bank);
 		return {bank, offset};
 	}
 
@@ -694,7 +695,6 @@ export class SimulatedMemory implements Serializable {
 	public readBlock64(startAddr64k: number, size: number): Uint8Array {
 		const data = new Uint8Array(size);
 		let dataOffset = 0;
-		const bankInfo = this.memoryModel.banks;
 
 		while (size > 0) {
 			// Get start address and bank
@@ -704,8 +704,7 @@ export class SimulatedMemory implements Serializable {
 			if (!bank)
 				break;	// A switch to a non existing bank happened.
 			const rangeStart = this.slotRanges[slotIndex].start;
-			const slotBankOffsets = bankInfo[bankNr]!.slotBankOffsets;
-			const bankOffset = slotBankOffsets ? (slotBankOffsets[slotIndex] ?? 0) : 0;
+			const bankOffset = this.getSlotBankOffset(slotIndex, bankNr);
 			const offs = startAddr64k - rangeStart;
 			const rangeSize = this.slotRanges[slotIndex].end + 1 - rangeStart;
 			// Copy
@@ -753,7 +752,8 @@ export class SimulatedMemory implements Serializable {
 			if (sizeOffs > size)
 				sizeOffs = size;
 			if (allowedTypes.includes(this.bankTypes[bankNr])) {
-				bank.set(data.slice(dataOffset, dataOffset + sizeOffs), offs);
+				const bankOffset = this.getSlotBankOffset(slotIndex, bankNr);
+				bank.set(data.slice(dataOffset, dataOffset + sizeOffs), offs + bankOffset);
 			}
 			// Next
 			dataOffset += sizeOffs;
@@ -785,7 +785,8 @@ export class SimulatedMemory implements Serializable {
 	}
 
 
-	/** Writes a block of bytes.
+	/** Writes a block of bytes to a bank.
+	 * But does not write to UNUSED memory.
 	 * @param bankNr The bank number.
 	 * @param offs The offset inside the bank.
 	 * @param data The block to write.
@@ -793,12 +794,17 @@ export class SimulatedMemory implements Serializable {
 	 * E.g. if you only want to allow to write to RAM set [BankType.RAM].
 	 */
 	public writeBlockBank(bankNr: number, offs: number, data: Buffer | Uint8Array, allowedTypes: BankType[] = [BankType.ROM, BankType.RAM, BankType.UNKNOWN]) {
+		const bank = this.memoryBanks[bankNr];
+		Utility.assert(bank, "writeBlockBank: Bank " + bankNr + " not found.");
+		// Check if writing is allowed
+		if (!allowedTypes.includes(this.bankTypes[bankNr]))
+			return;
+
 		if (!(data instanceof Uint8Array))
 			data = new Uint8Array(data);
 		const size = data.byteLength;
 
 		// The block is inside one bank only. It will wrap around.
-		const bank = this.memoryBanks[bankNr];
 		const bankSize = bank.byteLength;
 		const realOffs = offs % bankSize;
 

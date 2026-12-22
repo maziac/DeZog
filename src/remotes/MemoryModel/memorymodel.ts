@@ -77,8 +77,9 @@ export interface BankInfo {
 	// Optional default byte fill value. If not set; RAM/ROM uses 0, UNUSED uses 0xFF
 	defaultFill: number;
 
-	// Optional offset of the bank within the slot.
-	// Only used for ZXNext ROM banks that span 2x 8k slots.
+	// Optional offsets into the bank at which the slots start.
+	// Used for banks (ROM or RAM) that span several slots, e.g. the
+	// 16k ZXNext ROM bank that spans 2x 8k slots.
 	// Note to myself: I use an index-signature here instead
 	// of a map so that I can access the key by name.
 	// E.g. : slotBankOffset[0] = 0x2000;

@@ -1,8 +1,9 @@
 import {WorkspacePaths} from './../src/misc/workspacepaths';
 import * as assert from 'assert';
-import {suite, test} from 'mocha';
+import {suite, test, setup} from 'mocha';
 import {MemBuffer} from '../src/misc/membuffer';
-import {MemoryModel} from '../src/remotes/MemoryModel/memorymodel';
+import {BankType, MemoryModel} from '../src/remotes/MemoryModel/memorymodel';
+import {MemoryModelZx16k} from '../src/remotes/MemoryModel/zxspectrummemorymodels';
 import {SimulatedMemory} from '../src/remotes/zsimulator/simulatedmemory';
 import {Z80Ports} from '../src/remotes/zsimulator/z80ports';
 import {CustomMemorySlot} from '../src/settings/settingscustommemory';
@@ -238,6 +239,164 @@ suite('SimulatedMemory', () => {
 		mem.memoryBanks[1 * 32][1] = 0xE3;
 		result = mem.getMemory32(offs - 2);
 		assert.equal(result, 0xE3D2C1B0);
+	});
+
+
+	suite('bankOffset', () => {
+		// A 16k ROM bank that spans 2 slots of 8k.
+		let mem: SimulatedMemory;
+		const ROM_BANK = 5;
+
+		setup(() => {
+			const memModel = new MemoryModel({
+				slots: [
+					{
+						range: [0x0000, 0x1FFF],
+						initialBank: ROM_BANK,
+						banks: [{index: ROM_BANK, rom: true, bankSize: 0x4000}]
+					},
+					{
+						range: [0x2000, 0x3FFF],
+						initialBank: ROM_BANK,
+						banks: [{index: ROM_BANK, bankOffset: 0x2000}]
+					},
+					{
+						range: [0x4000, 0xFFFF],
+						banks: [{index: 0}]
+					}
+				]
+			});
+			mem = new SimulatedMemory(memModel, new Z80Ports('AND', 0xFF));
+			// Each half of the bank has different contents
+			mem.writeBlockBank(ROM_BANK, 0x0100, new Uint8Array([0x01, 0x02, 0x03, 0x04]));
+			mem.writeBlockBank(ROM_BANK, 0x2100, new Uint8Array([0x11, 0x12, 0x13, 0x14]));
+			// Slot border
+			mem.writeBlockBank(ROM_BANK, 0x1FFE, new Uint8Array([0x21, 0x22, 0x23, 0x24]));
+		});
+
+		test('read8/readBlock64', () => {
+			assert.equal(mem.read8(0x0100), 0x01);
+			assert.equal(mem.read8(0x2100), 0x11);
+			assert.deepEqual(mem.readBlock64(0x2100, 4), new Uint8Array([0x11, 0x12, 0x13, 0x14]));
+		});
+
+		test('getMemory16/32', () => {
+			assert.equal(mem.getMemory16(0x0100), 0x0201);
+			assert.equal(mem.getMemory32(0x0100), 0x04030201);
+			assert.equal(mem.getMemory16(0x2100), 0x1211);
+			assert.equal(mem.getMemory32(0x2100), 0x14131211);
+			// Across the slot border
+			assert.equal(mem.getMemory32(0x1FFE), 0x24232221);
+		});
+
+		test('getMemory16/32 around slot borders', () => {
+			// Fill RAM start and end (bytes >= 0x80 to check for sign problems)
+			mem.writeBlock64k(0x4000, new Uint8Array([0xF1, 0xF2, 0xF3, 0xF4]));
+			mem.writeBlock64k(0xFFFC, new Uint8Array([0xE1, 0xE2, 0xE3, 0xE4]));
+			for (const border of [0x2000, 0x4000, 0x10000]) {
+				for (let addr = border - 5; addr < border + 2; addr++) {
+					const b = [0, 1, 2, 3].map(i => mem.read8((addr + i) & 0xFFFF));
+					const addr64k = addr & 0xFFFF;
+					assert.equal(mem.getMemory16(addr64k), b[0] + b[1] * 0x100);
+					assert.equal(mem.getMemory32(addr64k), b[0] + b[1] * 0x100 + b[2] * 0x10000 + b[3] * 0x1000000);
+				}
+			}
+		});
+
+		test('writeBlock64k', () => {
+			mem.writeBlock64k(0x2100, new Uint8Array([0xA1, 0xA2]));
+			assert.deepEqual(mem.readBlockBank(ROM_BANK, 0x2100, 2), new Uint8Array([0xA1, 0xA2]));
+			// The other half is unchanged
+			assert.deepEqual(mem.readBlockBank(ROM_BANK, 0x0100, 2), new Uint8Array([0x01, 0x02]));
+		});
+
+		test('getBankAndOffsetForAddress', () => {
+			const slots = mem.getSlots();
+			assert.deepEqual(mem.getBankAndOffsetForAddress(0x0100, slots), {bank: ROM_BANK, offset: 0x0100});
+			assert.deepEqual(mem.getBankAndOffsetForAddress(0x2100, slots), {bank: ROM_BANK, offset: 0x2100});
+		});
+	});
+
+
+	test('bankOffset: RAM bank that spans 2 slots', () => {
+		const RAM_BANK = 5;
+		const memModel = new MemoryModel({
+			slots: [
+				{
+					range: [0x0000, 0x1FFF],
+					initialBank: RAM_BANK,
+					banks: [{index: RAM_BANK, bankSize: 0x4000}]
+				},
+				{
+					range: [0x2000, 0x3FFF],
+					initialBank: RAM_BANK,
+					banks: [{index: RAM_BANK, bankOffset: 0x2000}]
+				},
+				{
+					range: [0x4000, 0xFFFF],
+					banks: [{index: 0}]
+				}
+			]
+		});
+		const mem = new SimulatedMemory(memModel, new Z80Ports('AND', 0xFF));
+		// write8, incl. the slot border
+		const values = [[0x0100, 0x11], [0x2100, 0x22], [0x1FFF, 0x33], [0x2000, 0x44], [0x3FFF, 0x55], [0x4000, 0x66]];
+		for (const [addr64k, value] of values)
+			mem.write8(addr64k, value);
+		for (const [addr64k, value] of values) {
+			assert.equal(mem.read8(addr64k), value);
+			assert.equal(mem.getMemory16(addr64k) & 0xFF, value);
+			assert.equal(mem.readBlock64(addr64k, 1)[0], value);
+			if (addr64k < 0x4000)
+				assert.equal(mem.getBankMemory(RAM_BANK)[addr64k], value);
+		}
+		assert.equal(mem.getMemory16(0x1FFF), 0x4433);
+		// Block write across the slot border
+		mem.writeBlock64k(0x1FFE, new Uint8Array([1, 2, 3, 4]));
+		assert.deepEqual(mem.readBlockBank(RAM_BANK, 0x1FFE, 4), new Uint8Array([1, 2, 3, 4]));
+	});
+
+
+	suite('writeBlockBank allowedTypes', () => {
+		let mem: SimulatedMemory;
+		let bankOf: (addr64k: number) => number;
+		const data = new Uint8Array([0x12, 0x34]);
+
+		setup(() => {
+			(WorkspacePaths as any).setExtensionPath('.');
+			// ROM: 0000h-3FFFh, RAM: 4000h-7FFFh, UNUSED: 8000h-FFFFh
+			mem = new SimulatedMemory(new MemoryModelZx16k(), new Z80Ports('AND', 0xFF));
+			bankOf = addr64k => mem.getBankAndOffsetForAddress(addr64k, mem.getSlots()).bank;
+		});
+
+		test('default: ROM and RAM are written, UNUSED is not', () => {
+			for (const addr64k of [0x0000, 0x4000]) {
+				const bank = bankOf(addr64k);
+				mem.writeBlockBank(bank, 0x100, data);
+				assert.deepEqual(mem.readBlockBank(bank, 0x100, 2), data);
+			}
+			const unusedBank = bankOf(0x8000);
+			const before = mem.readBlockBank(unusedBank, 0x100, 2);
+			assert.notDeepEqual(before, data);
+			mem.writeBlockBank(unusedBank, 0x100, data);
+			assert.deepEqual(mem.readBlockBank(unusedBank, 0x100, 2), before);
+		});
+
+		test('non-existing bank throws', () => {
+			assert.throws(() => mem.writeBlockBank(200, 0, data), /Bank 200 not found/);
+		});
+
+		test('RAM only', () => {
+			const romBank = bankOf(0x0000);
+			const before = mem.readBlockBank(romBank, 0x100, 2);
+			assert.notDeepEqual(before, data);
+			mem.writeBlockBank(romBank, 0x100, data, [BankType.RAM]);
+			assert.deepEqual(mem.readBlockBank(romBank, 0x100, 2), before);
+
+			const ramBank = bankOf(0x4000);
+			mem.writeBlockBank(ramBank, 0x100, data, [BankType.RAM]);
+			assert.deepEqual(mem.readBlockBank(ramBank, 0x100, 2), data);
+		});
 	});
 
 
