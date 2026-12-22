@@ -31,6 +31,7 @@
 - zsim: the ZX81/ZX Spectrum keyboard simulates "ghosting" of the keyboard matrix. I.e. if 3 keys at 3 corners of a rectangle in the matrix are pressed, the key at the 4th corner appears pressed, too (e.g. SHIFT + "." + Z also shows SPACE).
 - zsim: the ZX Interface 2 joysticks are no longer simulated as keys of the keyboard matrix. Like the real hardware they are only read if exactly one of A11 and A12 is low (e.g. not with "IN A,(0xFE)" and A=0) and do not cause ghosting. "zxInterface2Joy" works independently of "zxKeyboard", i.e. also without keyboard.
 - Breakpoint conditions (and ASSERTIONs) can now read the memory with "b@(...)" and "w@(...)", e.g. "b@(HL) == 1". Works for all remotes except ZEsarUX. Before, such a breakpoint did always stop with an error text.
+- zsim: fixed logpoints with a condition or hit count. They were always printed even if the condition was not met.
 
 # 3.7.4
 - PR #193: Fixed bug where pressing 'stop' would sometimes take 5 seconds to disconnect. (mame)

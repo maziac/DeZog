@@ -156,6 +156,45 @@ suite('ZSimRemote', () => {
 			assert.equal(zsim.memory.getMemory8(0x9000), 5);
 			assert.equal(zsimAny.z80Cpu.pc, 0x8000);
 		});
+
+		suite('logpoints', () => {
+			/** Runs a loop that increments (HL) until b@(HL) is 6.
+			 * Returns the values of (HL) at which the logpoint was printed. */
+			async function runWithLogpoint(logBp: any): Promise<number[]> {
+				// L: INC (HL); JR L
+				zsim.memory.writeBlock64k(0x8000, new Uint8Array([0x34, 0x18, 0xFD]));
+				zsimAny.z80Cpu.pc = 0x8000;
+				const logged: number[] = [];
+				const log = {evaluate: async () => {logged.push(zsim.memory.getMemory8(0x9000)); return 'x';}};
+				const slots = zsim.memory.getSlots();
+				await zsim.setBreakpoint({longAddress: Z80Registers.createLongAddress(0x8000, slots), log, ...logBp});
+				await zsim.setBreakpoint({longAddress: Z80Registers.createLongAddress(0x8001, slots), condition: 'b@(HL) == 6'} as any);
+				zsim.startProcessing();
+				await zsim.continue();
+				return logged;
+			}
+
+			test('no condition', async () => {
+				assert.deepEqual(await runWithLogpoint({}), [2, 3, 4, 5]);
+			});
+
+			test('condition false', async () => {
+				assert.deepEqual(await runWithLogpoint({condition: 'B == 77'}), []);
+			});
+
+			test('condition sometimes true', async () => {
+				assert.deepEqual(await runWithLogpoint({condition: 'b@(HL) >= 4'}), [4, 5]);
+			});
+
+			test('hit count condition', async () => {
+				assert.deepEqual(await runWithLogpoint({hitCountCondition: '% 2 == 0', hitCounter: 0}), [3, 5]);
+			});
+
+			test('condition and hit count condition', async () => {
+				// Only hits with a true condition are counted
+				assert.deepEqual(await runWithLogpoint({condition: 'b@(HL) >= 3', hitCountCondition: '=== 2', hitCounter: 0}), [4]);
+			});
+		});
 	});
 
 

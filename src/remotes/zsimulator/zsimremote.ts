@@ -687,7 +687,7 @@ export class ZSimRemote extends DzrpRemote {
 					slots = this.memory.getSlots();
 					pcLong = Z80Registers.createLongAddress(pc, slots);
 					const bpInner = this.tmpBreakpoints.get(pcLong);
-					let logEvals;
+					let logBps: GenericBreakpoint[] | undefined;
 					if (bpInner) {
 						// To improve performance of condition and log breakpoints the condition check is also done below.
 						// So it is not required to go back up to the debug adapter, just to return here in case the condition is wrong.
@@ -700,15 +700,18 @@ export class ZSimRemote extends DzrpRemote {
 						for (const bpElem of bpInner) {
 							try {
 								const {condition, log} = this.checkConditionAndLogSync(bpElem);
+								// Condition met?
+								if (condition === undefined)
+									continue;
 								// Emit log?
 								if (log) {
 									// Temporarily store
-									if (!logEvals)
-										logEvals = [];
-									logEvals.push(log);
+									if (!logBps)
+										logBps = [];
+									logBps.push(bpElem);
 								}
 								// Not a logpoint.
-								else if (condition !== undefined) {	// Condition met?
+								else {
 									bp = bpElem;
 									break_happened = true;
 									// Note: do not break: There could be more than logpoints in the list
@@ -769,9 +772,12 @@ export class ZSimRemote extends DzrpRemote {
 
 					// Note: logpoints are only evaluated if no other breakpoint is hit
 					// because otherwise the logpoints are handled by DzrpRemote.
-					if (logEvals) {
-						for (const log of logEvals) {
-							const evaluatedLog = await log.evaluate();
+					// This is also why the hit count is checked only here.
+					if (logBps) {
+						for (const logBp of logBps) {
+							if (!this.checkHitCountCondition(logBp))
+								continue;
+							const evaluatedLog = await logBp.log!.evaluate();
 							// Print
 							if (evaluatedLog) {
 								this.emit('debug_console', "LOGPOINT: " + evaluatedLog);
